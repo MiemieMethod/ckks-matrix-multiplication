@@ -1,0 +1,34 @@
+{
+  "rows": {
+    "1": 19,
+    "5a": 12,
+    "5b": 7,
+    "6": 9,
+    "7": 3
+  },
+  "workloads": 19,
+  "partial": 16,
+  "lowest_partial_server": 16,
+  "lowest_partial_local_total": 16,
+  "narrower_workloads": 15,
+  "paired_server_ratio_range": [
+    1.6583864546103795,
+    29.627351978238526
+  ],
+  "full_width_LHJ26_ratio": [
+    [
+      "c48",
+      0.9993484258768347
+    ],
+    [
+      "c64",
+      1.0014279562693378
+    ],
+    [
+      "z64",
+      0.9927648951632828
+    ]
+  ],
+  "maximum_single_error": 2.6246690107752546e-07,
+  "maximum_chain_error": 7.89663785821547e-12
+}

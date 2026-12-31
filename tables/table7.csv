@@ -1,0 +1,4 @@
+method,m,server_s,client_s,local_total_s,maximum_output_error
+Ours (two packs of 8),16,2.953,1.363,4.316,6.45e-12
+Ours (one pack of 16),16,1.869,1.265,3.140,7.21e-12
+Full-width LHJ26,64,5.228,2.512,7.738,7.90e-12

@@ -1,0 +1,3 @@
+schedule,blocks,kernel,stage1,stage2,total,median_server_ms,median_product_ms,median_switch_ms,median_paired_late_over_early
+late,20,per_group_classical_tile_mm_16,92,16,108,228.43202349999999,46.3106575,178.6165995,1.3721514549165592
+early,20,per_group_classical_tile_mm_16,46,16,62,160.5354745,46.059452,110.5358875,1.3721514549165592

@@ -1,0 +1,10 @@
+method,pairs,m,pack_1,pack_2,pack_3,server_s,PPMM_percent,switching_percent
+Ours,48,32,16 of 16,16 of 16,16 of 16,0.970,30.9%,68.2%
+Ours,48,32,32 of 32,16 of 16,,0.762,49.2%,50.0%
+Ours,48,32,32 of 32,16 of 32,,0.904,60.2%,38.8%
+Ours,48,64,48 of 64,,,0.710,53.9%,47.1%
+LHJ26,48,64,48 of 64,,,0.723,53.2%,45.6%
+Ours (one channel),1,64,1 of 1,,,0.881,41.6%,57.5%
+Ours (two channels),1,32,1 of 1,,,0.514,52.8%,47.2%
+Ours (two channels),4,64,4 of 4,,,1.439,68.0%,31.3%
+Ours (two channels),16,128,16 of 16,,,4.315,83.7%,15.6%

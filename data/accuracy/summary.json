@@ -1,0 +1,15 @@
+{
+  "C2": {
+    "cases": 18,
+    "checked": 624,
+    "anchors": 496,
+    "padding": 864,
+    "unused": 992,
+    "max_error": 0
+  },
+  "theorem4": {
+    "cases": 44800,
+    "comparisons": 89600,
+    "mismatches": 0
+  }
+}

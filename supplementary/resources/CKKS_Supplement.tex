@@ -1,0 +1,1131 @@
+\newcommand{\DoNotLoadEpstopdf}{}
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\pdfminorversion=7
+\usepackage[left=19mm,right=19mm,top=22mm,bottom=21mm,headheight=15pt,headsep=8mm,footskip=11mm]{geometry}
+\usepackage{booktabs,array,amsmath,amssymb,mathtools,fancyhdr,tabularx}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\definecolor{ink}{HTML}{0C454B}
+\definecolor{sea}{HTML}{007865}
+\definecolor{pale}{HTML}{98B7B2}
+\definecolor{body}{HTML}{172936}
+\definecolor{muted}{HTML}{3D5261}
+\definecolor{paper}{HTML}{ECF5F2}
+\definecolor{clay}{HTML}{98452F}
+\usepackage[pdftitle={Two-Level Block Encoding / Supplementary Material},pdfauthor={},colorlinks=true,linkcolor=sea,urlcolor=sea]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{ink}CKKS \quad MATRIX MULTIPLICATION}
+\fancyhead[R]{\footnotesize\sffamily\color{muted}SUPPLEMENTARY MATERIAL}
+\fancyfoot[L]{\footnotesize\sffamily\color{muted}REPLICATION DATA \quad / \quad Single-threaded evaluation}
+\fancyfoot[R]{\sffamily\bfseries\color{ink}\thepage}
+\renewcommand{\headrulewidth}{0.45pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\newcommand{\sect}[1]{\par\vspace{6pt}{\sffamily\large\bfseries\color{ink}#1\par}\nobreak\vspace{1pt}}
+\newcommand{\kicker}[1]{{\sffamily\bfseries\footnotesize\color{sea}#1\par}}
+\newcommand{\headline}[1]{{\sffamily\bfseries\fontsize{20}{24}\selectfont\color{ink}#1\par}\vspace{2pt}}
+\newcommand{\note}[1]{\par\vspace{3pt}\begingroup\setlength{\fboxsep}{8pt}\colorbox{paper}{\parbox{\dimexpr\linewidth-16pt\relax}{\color{ink}#1}}\par\endgroup}
+\begin{document}
+\color{body}
+\pdfbookmark[1]{Replication design and timing boundaries}{p1}
+\kicker{S1   /   PROTOCOL}
+\headline{Replication design and timing boundaries}
+This supplement accompanies \emph{Two-Level Block Encoding to Accelerate CKKS Matrix Multiplication for Partially Filled Batches}. The primary comparison uses 20 paired blocks. Alignment controls and a separate coefficient-packing study use their own inputs and comparison sets. All data are synthetic and all timed workers use one processor thread.
+
+\sect{Measurement series}
+
+\par\begingroup\fontsize{8.8}{10.9}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Series} & {\color{ink}\bfseries Purpose} & {\color{ink}\bfseries Cells} & {\color{ink}\bfseries Timed} & {\color{ink}\bfseries Warm-ups} & {\color{ink}\bfseries Outputs} \\
+\midrule
+C3 & Common primes, all main comparisons & 103 & 2060 & 2060 & 691,404,800 \\
+C1 & Right-input alignment within each method & 12 & 60 & 60 & 8,847,360 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}A cell fixes both a workload and an implementation or scheduling policy. Designated outputs count only the final products from timed calls. Branch checks in chains and warm-up calls are additional. The two GL scale checks per seed and Park25 controls are separate.\par}
+\sect{Design and estimands}
+Each worker starts in a new process, constructs the required keys, evaluates one complete warm-up batch, then evaluates one complete timed batch with fresh inputs. The monitor runs on guest CPU 10. Workers run sequentially on guest CPU 2 with one library thread. In block $j$, a seed determines the dense inputs shared across implementations. We permute workloads by block and rotate method order within each workload. Primary measurements use 20 blocks. The separate C1 alignment study uses five blocks.
+
+For each request, $S$ is elapsed server time through the last rescale and $U$ is client preparation plus recovery of the dense outputs. The local total is $T=S+U$. The experiment excludes initialization, test-input draws, key generation, hashing, reference calculations, checking, serialization and transport. For multipack controls we track the copy creating dense slices separately. Server residuals include all measured server work outside the named components. Nested timers cannot be added twice.
+
+We report time distributions and $R=\operatorname{median}_j(V_{a,j}/V_{\mathrm{ours},j})$ for $V=S,T$. A ratio greater than one favors the proposed method. Quartiles use the second and fourth values for five observations or the medians of the lower and upper ten for 20. SD denotes sample standard deviation. Numerical gates and concurrency checks are prespecified. There is no exclusion based on the observed speed.
+
+\sect{Environment and interpretation}
+Intel Xeon w9-3495X, 56 cores, 112 logical processors. The Windows 11 Pro for Workstations host exposed about 1 TiB of RAM and ran a high-performance power plan. The Ubuntu 24.04 WSL2 guest (kernel 5.15.167.4) reported 503 GiB of RAM and 128 GiB of swap. The build used GCC 13.3, C++17, \texttt{-O3 -march=native}, FLINT 3.6.0 and a Strassen--Winograd kernel with a leaf width of 16. The chain encoder linked system GMP 6.3.0 and MPFR 4.2.1. The artifact records the bundled FLINT dependencies separately.
+
+Guest affinity does not guarantee a fixed physical core or frequency. Host load was not exclusive. We retained aggregate performance counters and the process CPU times. ACPI temperature was unavailable. The measurements support descriptive comparisons on this machine only.
+
+\note{The implementations of prior work are local adaptations. Equivalent input counts, numerical thresholds or small-ring ranks do not certify equivalent security. Test-only seeds and parameters have no deployment role.}
+
+\clearpage
+\pdfbookmark[1]{Parameters and numerical validation}{p2}
+\kicker{S2   /   INPUTS}
+\headline{Parameters and numerical validation}
+Labels C and R denote complex and real inputs. C64/8 means eight independent complex products of order 64. We use $N=8192$ except for C256 ($32768$) and the real 12-head workload R64 ($16384$). The single-channel capacity is $C=N/(2d)$. LHJ26-RC and SinC-RC (L-RC and S-RC in the article) use two channels and hold $2C$ pairs. 
+
+\sect{Exact modulus order}
+\par\begingroup\fontsize{8.6}{10.7}\selectfont\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.04}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrl@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Series or row} & {\color{ink}\bfseries $\Delta$} & {\color{ink}\bfseries Ordered main primes, then auxiliary prime} \\
+\midrule
+Stage control & $2^{40}$ & \texttt{1152921504559562753, 1099507384321, 1099502370817} \\
+ & P & \texttt{1152921504592429057} \\
+\addlinespace[2pt]
+C64 & $2^{40}$ & \texttt{1152921504505528321, 1099507384321, 1099500421121} \\
+ & P & \texttt{1152921504538951681} \\
+\addlinespace[2pt]
+C128 / R128 & $2^{40}$ & \texttt{1152921504553992193, 1099507384321, 1099502370817} \\
+ & P & \texttt{1152921504592429057} \\
+\addlinespace[2pt]
+R256 & $2^{40}$ & \texttt{1152921504559562753, 1099507384321, 1099502370817} \\
+ & P & \texttt{1152921504592429057} \\
+\addlinespace[2pt]
+C256 & $2^{44}$ & \texttt{1152921504505528321, 1099500421121, 1099350016001} \\
+ & P & \texttt{1152921504538951681} \\
+\addlinespace[2pt]
+R64 & $2^{40}$ & \texttt{1152921504505528321, 1099453071361, 1099386224641} \\
+ & P & \texttt{1152921504538951681} \\
+\addlinespace[2pt]
+Chain & $2^{56}$ & \texttt{1152921504606683137, 1152921504606584833, 1152921504598720513, 1152921504592429057} \\
+ & P & \texttt{1152921504606748673} \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The first row gives the primes used by the classical shared-switching control. The main single-product rows also apply to C1 at matching shapes. Both chain layouts and their full-width control use the last tuple. The final single-product scale is $\Delta^2/q_2$.\par}
+\sect{Input and accuracy checks}
+Secrets are uniformly ternary. Gaussian error draws use $\sigma=3.2$ before rounding. Single-product inputs have independent uniform real components in $[-1/\sqrt d,1/\sqrt d]$ for real matrices or $[-1/\sqrt{2d},1/\sqrt{2d}]$ for both components of complex matrices. In the chain experiments each component is a uniformly chosen integer in $[-1448,1448]$ times $2^{-14}$. The formal seed for block $j$ is $202612190101+j$. Warm-ups offset that seed by $-1000$ for single products and $+10^6$ for chains.
+
+The reference uses compensated long-double dot products. We check every one of the $hd^2$ requested entries, with maximum error thresholds of $10^{-6}$ for a single product and $2^{-13}$ for the chain. Records retain the worst batch, row and column, a nonfinite count, and the RMS error. We separately verify the GL26 coefficient route for one designated real workload.
+
+\sect{GL26-Std scale diagnostic on C256/64}
+\par\begingroup\fontsize{8.8}{10.9}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrl@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Sample} & {\color{ink}\bfseries Input seed} & {\color{ink}\bfseries Bits} & {\color{ink}\bfseries Max. error} & {\color{ink}\bfseries RMS} & {\color{ink}\bfseries Gate} \\
+\midrule
+Input 1 & 202612130099 & 40 & $1.0512\times 10^{-6}$ & $1.124\times 10^{-7}$ & {\color{ink}\bfseries Fail} \\
+Input 2 & 202612190101 & 40 & $1.0764\times 10^{-6}$ & $1.124\times 10^{-7}$ & {\color{ink}\bfseries Fail} \\
+Input 1 & 202612130099 & 44 & $3.9897\times 10^{-9}$ & $6.166\times 10^{-10}$ & Pass \\
+Input 2 & 202612190101 & 44 & $4.1556\times 10^{-9}$ & $6.165\times 10^{-10}$ & Pass \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}Input 2 uses the seed for the first main block. For each input the primes and evaluation keys are fixed across scales. The diagnostic calls test the same absolute error threshold. All four are excluded from performance summaries.\par}
+
+\clearpage
+\pdfbookmark[1]{Complex order 64, batches 1 to 16}{p3}
+\kicker{S3   /   TIMING DISTRIBUTIONS     1 OF 4}
+\headline{Complex order 64, batches 1 to 16}
+All times are in seconds. The lowest unrounded median in each server or local-total panel is bold. The total is formed per request before aggregation. Each row contains 20 timed batches.
+
+\par\begingroup\fontsize{8.75}{10.8}\selectfont\setlength{\tabcolsep}{1.75pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+\toprule[0.9pt]
+& & \multicolumn{4}{c}{Server $S$} & Client & \multicolumn{4}{c}{Local total $T$} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-7}\cmidrule(lr){8-11}
+Task & Method & Median & IQR & Mean & SD & Median & Median & IQR & Mean & SD \\
+\midrule
+C64/1 & LHJ26 & 0.684 & 0.149 & 0.757 & 0.206 & 0.561 & 1.229 & 0.254 & 1.346 & 0.312 \\
+ & SinC & 1.157 & 0.226 & 1.303 & 0.455 & 0.470 & 1.658 & 0.256 & 1.796 & 0.531 \\
+ & GL26-Std & 2.379 & 0.387 & 2.531 & 0.487 & 0.715 & 3.092 & 0.479 & 3.286 & 0.604 \\
+ & Ours & \textbf{0.091} & 0.022 & 0.093 & 0.026 & 0.073 & \textbf{0.163} & 0.029 & 0.167 & 0.040 \\
+\midrule
+C64/2 & LHJ26 & 0.757 & 0.087 & 0.769 & 0.134 & 0.601 & 1.335 & 0.117 & 1.378 & 0.207 \\
+ & SinC & 1.236 & 0.154 & 1.281 & 0.170 & 0.498 & 1.750 & 0.227 & 1.802 & 0.264 \\
+ & GL26-Std & 2.439 & 0.358 & 2.543 & 0.471 & 0.733 & 3.186 & 0.482 & 3.300 & 0.554 \\
+ & Ours & \textbf{0.083} & 0.012 & 0.085 & 0.011 & 0.135 & \textbf{0.221} & 0.037 & 0.222 & 0.030 \\
+\midrule
+C64/4 & LHJ26 & 0.688 & 0.160 & 0.727 & 0.090 & 0.589 & 1.276 & 0.253 & 1.326 & 0.157 \\
+ & SinC & 1.230 & 0.210 & 1.251 & 0.154 & 0.497 & 1.748 & 0.264 & 1.755 & 0.207 \\
+ & GL26-Std & 2.433 & 0.387 & 2.515 & 0.298 & 0.728 & 3.109 & 0.528 & 3.260 & 0.380 \\
+ & Ours & \textbf{0.162} & 0.033 & 0.170 & 0.039 & 0.145 & \textbf{0.305} & 0.063 & 0.320 & 0.055 \\
+\midrule
+C64/8 & LHJ26 & 0.700 & 0.117 & 0.757 & 0.170 & 0.550 & 1.242 & 0.261 & 1.341 & 0.247 \\
+ & SinC & 1.191 & 0.178 & 1.245 & 0.215 & 0.486 & 1.668 & 0.254 & 1.745 & 0.267 \\
+ & GL26-Std & 2.353 & 0.323 & 2.486 & 0.358 & 0.721 & 3.080 & 0.426 & 3.250 & 0.461 \\
+ & Ours & \textbf{0.187} & 0.060 & 0.207 & 0.051 & 0.268 & \textbf{0.467} & 0.104 & 0.487 & 0.094 \\
+\midrule
+C64/12 & LHJ26 & 0.706 & 0.109 & 0.751 & 0.141 & 0.555 & 1.275 & 0.204 & 1.335 & 0.205 \\
+ & SinC & 1.166 & 0.145 & 1.233 & 0.220 & 0.478 & 1.640 & 0.196 & 1.732 & 0.282 \\
+ & GL26-Std & 2.357 & 0.233 & 2.449 & 0.352 & 0.733 & 3.121 & 0.220 & 3.203 & 0.432 \\
+ & Ours & \textbf{0.321} & 0.071 & 0.342 & 0.061 & 0.280 & \textbf{0.605} & 0.104 & 0.639 & 0.105 \\
+\midrule
+C64/16 & LHJ26 & 0.716 & 0.108 & 0.738 & 0.085 & 0.573 & 1.277 & 0.202 & 1.315 & 0.138 \\
+ & SinC & 1.165 & 0.247 & 1.227 & 0.159 & 0.485 & 1.656 & 0.410 & 1.735 & 0.228 \\
+ & GL26-Std & 2.427 & 0.426 & 2.508 & 0.339 & 0.752 & 3.180 & 0.561 & 3.278 & 0.423 \\
+ & Ours & \textbf{0.334} & 0.047 & 0.345 & 0.044 & 0.298 & \textbf{0.637} & 0.068 & 0.649 & 0.069 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The client median includes both entry and output processing. The interquartile range is the difference between the third and first quartiles. Values displayed as decimals are rounded only at this step.\par}
+\sect{Workload and implementation choices}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrcrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries $N$} & {\color{ink}\bfseries $h$} & {\color{ink}\bfseries $C$} & {\color{ink}\bfseries $(m,k,K)$} & {\color{ink}\bfseries $B_{\rm bat}$} & {\color{ink}\bfseries Per input} & {\color{ink}\bfseries Outputs} \\
+\midrule
+C64/1 & 8192 & 1 & 64 & $(8,8,1)$ & 1 & 8 & 8 \\
+C64/2 & 8192 & 2 & 64 & $(8,4,2)$ & 2 & 16 & 8 \\
+C64/4 & 8192 & 4 & 64 & $(16,4,1)$ & 4 & 16 & 16 \\
+C64/8 & 8192 & 8 & 64 & $(16,2,2)$ & 8 & 32 & 16 \\
+C64/12 & 8192 & 12 & 64 & $(32,2,1)$ & 16 & 32 & 32 \\
+C64/16 & 8192 & 16 & 64 & $(32,2,1)$ & 16 & 32 & 32 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The lower table describes our layout per request. Inputs and outputs are counts of ciphertexts. $B_{\rm bat}$ is our pack capacity. Our methods here use a single pack. The row labels for each task apply to every method before the next horizontal rule.\par}
+
+\clearpage
+\pdfbookmark[1]{Larger complex workloads}{p4}
+\kicker{S3   /   TIMING DISTRIBUTIONS     2 OF 4}
+\headline{Larger complex workloads}
+All times are in seconds. The lowest unrounded median in each server or local-total panel is bold. The total is formed per request before aggregation. Each row contains 20 timed batches.
+
+\par\begingroup\fontsize{8.75}{10.8}\selectfont\setlength{\tabcolsep}{1.75pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+\toprule[0.9pt]
+& & \multicolumn{4}{c}{Server $S$} & Client & \multicolumn{4}{c}{Local total $T$} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-7}\cmidrule(lr){8-11}
+Task & Method & Median & IQR & Mean & SD & Median & Median & IQR & Mean & SD \\
+\midrule
+C64/32 & LHJ26 & 0.687 & 0.128 & 0.740 & 0.094 & 0.595 & 1.312 & 0.208 & 1.350 & 0.171 \\
+ & SinC & 1.202 & 0.182 & 1.259 & 0.185 & 0.516 & 1.709 & 0.248 & 1.783 & 0.238 \\
+ & GL26-Std & 2.425 & 0.569 & 2.501 & 0.320 & 0.778 & 3.198 & 0.728 & 3.335 & 0.430 \\
+ & Ours & \textbf{0.439} & 0.077 & 0.459 & 0.074 & 0.526 & \textbf{0.966} & 0.136 & 1.011 & 0.149 \\
+\midrule
+C64/48 & LHJ26 & 0.723 & 0.141 & 0.738 & 0.080 & 0.604 & 1.337 & 0.207 & 1.345 & 0.119 \\
+ & SinC & 1.186 & 0.214 & 1.226 & 0.148 & 0.495 & 1.684 & 0.304 & 1.743 & 0.209 \\
+ & GL26-Std & 2.422 & 0.406 & 2.450 & 0.273 & 0.815 & 3.215 & 0.552 & 3.269 & 0.362 \\
+ & Ours & \textbf{0.710} & 0.111 & 0.727 & 0.071 & 0.611 & \textbf{1.318} & 0.195 & 1.331 & 0.118 \\
+\midrule
+C64/64 & LHJ26 & 0.743 & 0.109 & 0.740 & 0.070 & 0.601 & \textbf{1.325} & 0.169 & 1.352 & 0.126 \\
+ & SinC & 1.199 & 0.217 & 1.224 & 0.135 & 0.527 & 1.707 & 0.274 & 1.763 & 0.176 \\
+ & GL26-Std & 2.380 & 0.363 & 2.458 & 0.248 & 0.848 & 3.225 & 0.472 & 3.335 & 0.336 \\
+ & Ours & \textbf{0.725} & 0.124 & 0.758 & 0.154 & 0.613 & 1.340 & 0.259 & 1.382 & 0.232 \\
+\midrule
+C128/4 & LHJ26 & 2.213 & 0.452 & 2.224 & 0.316 & 1.229 & 3.424 & 0.775 & 3.437 & 0.484 \\
+ & SinC & 3.461 & 0.684 & 3.453 & 0.556 & 0.985 & 4.427 & 0.917 & 4.495 & 0.725 \\
+ & GL26-Std & 5.814 & 1.017 & 6.007 & 0.958 & 1.561 & 7.362 & 1.326 & 7.590 & 1.136 \\
+ & Ours & \textbf{0.520} & 0.125 & 0.539 & 0.077 & 0.564 & \textbf{1.101} & 0.238 & 1.120 & 0.172 \\
+\midrule
+C256/8 & LHJ26 & 26.389 & 2.748 & 27.478 & 5.124 & 9.623 & 35.926 & 3.607 & 37.534 & 6.823 \\
+ & SinC & 34.809 & 4.595 & 36.950 & 6.046 & 8.039 & 42.843 & 5.626 & 45.366 & 7.238 \\
+ & GL26-Std & 56.855 & 5.885 & 58.623 & 4.470 & 12.756 & 69.873 & 7.795 & 71.962 & 5.553 \\
+ & Ours & \textbf{5.675} & 1.068 & 6.097 & 1.103 & 4.480 & \textbf{10.140} & 1.793 & 10.891 & 2.073 \\
+\midrule
+C256/64 & LHJ26 & 26.449 & 3.457 & 27.443 & 3.976 & 10.332 & 36.782 & 4.797 & 38.117 & 5.314 \\
+ & SinC & 36.217 & 4.273 & 37.295 & 5.193 & 8.158 & 44.593 & 5.230 & 45.959 & 6.415 \\
+ & GL26-Std & 58.159 & 8.833 & 59.772 & 5.148 & 15.418 & 73.391 & 10.903 & 75.531 & 6.421 \\
+ & Ours & \textbf{25.616} & 4.849 & 26.828 & 2.911 & 9.973 & \textbf{35.264} & 6.997 & 37.235 & 4.102 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The client median includes both entry and output processing. The interquartile range is the difference between the third and first quartiles. Values displayed as decimals are rounded only at this step.\par}
+\sect{Workload and implementation choices}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrcrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries $N$} & {\color{ink}\bfseries $h$} & {\color{ink}\bfseries $C$} & {\color{ink}\bfseries $(m,k,K)$} & {\color{ink}\bfseries $B_{\rm bat}$} & {\color{ink}\bfseries Per input} & {\color{ink}\bfseries Outputs} \\
+\midrule
+C64/32 & 8192 & 32 & 64 & $(32,1,2)$ & 32 & 64 & 32 \\
+C64/48 & 8192 & 48 & 64 & $(64,1,1)$ & 64 & 64 & 64 \\
+C64/64 & 8192 & 64 & 64 & $(64,1,1)$ & 64 & 64 & 64 \\
+C128/4 & 8192 & 4 & 32 & $(32,2,2)$ & 4 & 64 & 32 \\
+C256/8 & 32768 & 8 & 64 & $(64,2,2)$ & 8 & 128 & 64 \\
+C256/64 & 32768 & 64 & 64 & $(256,1,1)$ & 64 & 256 & 256 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The lower table describes our layout per request. Inputs and outputs are counts of ciphertexts. $B_{\rm bat}$ is our pack capacity. Our methods here use a single pack. The row labels for each task apply to every method before the next horizontal rule.\par}
+
+\clearpage
+\pdfbookmark[1]{Real orders 64 and 128}{p5}
+\kicker{S3   /   TIMING DISTRIBUTIONS     3 OF 4}
+\headline{Real orders 64 and 128}
+All times are in seconds. The lowest unrounded median in each server or local-total panel is bold. The total is formed per request before aggregation. Each row contains 20 timed batches.
+
+\par\begingroup\fontsize{8.75}{10.8}\selectfont\setlength{\tabcolsep}{1.75pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+\toprule[0.9pt]
+& & \multicolumn{4}{c}{Server $S$} & Client & \multicolumn{4}{c}{Local total $T$} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-7}\cmidrule(lr){8-11}
+Task & Method & Median & IQR & Mean & SD & Median & Median & IQR & Mean & SD \\
+\midrule
+R64/12 & LHJ26 & 1.438 & 0.227 & 1.500 & 0.220 & 1.174 & 2.613 & 0.345 & 2.678 & 0.312 \\
+ & LHJ26-RC & 1.779 & 0.249 & 1.845 & 0.236 & 1.684 & 3.479 & 0.461 & 3.535 & 0.362 \\
+ & SinC & 2.474 & 0.206 & 2.510 & 0.230 & 1.000 & 3.495 & 0.294 & 3.533 & 0.337 \\
+ & SinC-RC & 2.572 & 0.290 & 2.641 & 0.240 & 1.496 & 4.042 & 0.464 & 4.134 & 0.375 \\
+ & GL26-Std & 5.394 & 0.812 & 5.484 & 0.539 & 1.610 & 6.948 & 1.015 & 7.113 & 0.680 \\
+ & Ours & \textbf{0.316} & 0.053 & 0.318 & 0.032 & 0.307 & \textbf{0.623} & 0.070 & 0.629 & 0.049 \\
+\midrule
+R128/4 & LHJ26 & 2.100 & 0.239 & 2.146 & 0.328 & 1.139 & 3.234 & 0.302 & 3.301 & 0.448 \\
+ & LHJ26-RC & 2.553 & 0.367 & 2.692 & 0.418 & 1.617 & 4.180 & 0.547 & 4.361 & 0.671 \\
+ & SinC & 3.124 & 0.299 & 3.195 & 0.260 & 0.935 & 4.104 & 0.377 & 4.150 & 0.334 \\
+ & SinC-RC & 3.619 & 0.538 & 3.684 & 0.501 & 1.392 & 4.992 & 0.727 & 5.087 & 0.613 \\
+ & GL26-Std & 5.635 & 0.561 & 5.804 & 0.841 & 1.502 & 7.161 & 0.725 & 7.336 & 1.003 \\
+ & Ours & \textbf{0.350} & 0.057 & 0.367 & 0.063 & 0.304 & \textbf{0.660} & 0.081 & 0.680 & 0.111 \\
+\midrule
+R128/8 & LHJ26 & 2.182 & 0.423 & 2.332 & 0.544 & 1.249 & 3.446 & 0.579 & 3.626 & 0.807 \\
+ & LHJ26-RC & 2.635 & 0.631 & 2.934 & 0.826 & 1.634 & 4.217 & 1.072 & 4.717 & 1.228 \\
+ & SinC & 3.209 & 0.544 & 3.407 & 0.809 & 0.986 & 4.209 & 0.714 & 4.453 & 1.022 \\
+ & SinC-RC & 3.619 & 0.608 & 3.852 & 0.857 & 1.430 & 5.062 & 0.884 & 5.372 & 1.130 \\
+ & GL26-Std & 5.591 & 1.140 & 6.136 & 1.380 & 1.564 & 7.133 & 1.366 & 7.807 & 1.745 \\
+ & Ours & \textbf{0.511} & 0.161 & 0.556 & 0.147 & 0.554 & \textbf{1.080} & 0.261 & 1.141 & 0.278 \\
+\midrule
+R128/16 & LHJ26 & 2.060 & 0.241 & 2.082 & 0.185 & 1.099 & 3.195 & 0.409 & 3.238 & 0.282 \\
+ & LHJ26-RC & 2.557 & 0.485 & 2.662 & 0.333 & 1.629 & 4.202 & 0.733 & 4.344 & 0.539 \\
+ & SinC & 3.242 & 0.350 & 3.310 & 0.430 & 1.001 & 4.239 & 0.451 & 4.329 & 0.539 \\
+ & SinC-RC & 3.565 & 0.628 & 3.647 & 0.456 & 1.388 & 4.959 & 0.784 & 5.114 & 0.656 \\
+ & GL26-Std & 5.695 & 0.573 & 5.721 & 0.431 & 1.642 & 7.346 & 0.908 & 7.402 & 0.583 \\
+ & Ours & \textbf{0.851} & 0.109 & 0.850 & 0.096 & 0.600 & \textbf{1.449} & 0.190 & 1.454 & 0.174 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The client median includes both entry and output processing. The interquartile range is the difference between the third and first quartiles. Values displayed as decimals are rounded only at this step.\par}
+\sect{Workload and implementation choices}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrcrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries $N$} & {\color{ink}\bfseries $h$} & {\color{ink}\bfseries $C$} & {\color{ink}\bfseries $(m,k,K)$} & {\color{ink}\bfseries $B_{\rm bat}$} & {\color{ink}\bfseries Per input} & {\color{ink}\bfseries Outputs} \\
+\midrule
+R64/12 & 16384 & 12 & 128 & $(16,4,1)$ & 16 & 16 & 16 \\
+R128/4 & 8192 & 4 & 32 & $(32,4,1)$ & 4 & 32 & 32 \\
+R128/8 & 8192 & 8 & 32 & $(32,2,2)$ & 8 & 64 & 32 \\
+R128/16 & 8192 & 16 & 32 & $(64,2,1)$ & 16 & 64 & 64 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The lower table describes our layout per request. Inputs and outputs are counts of ciphertexts. $B_{\rm bat}$ is our pack capacity. Our methods here use a single pack. The row labels for each task apply to every method before the next horizontal rule.\par}
+
+\clearpage
+\pdfbookmark[1]{Real order 256}{p6}
+\kicker{S3   /   TIMING DISTRIBUTIONS     4 OF 4}
+\headline{Real order 256}
+All times are in seconds. The lowest unrounded median in each server or local-total panel is bold. The total is formed per request before aggregation. Each row contains 20 timed batches.
+
+\par\begingroup\fontsize{8.75}{10.8}\selectfont\setlength{\tabcolsep}{1.75pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrrr@{}}
+\toprule[0.9pt]
+& & \multicolumn{4}{c}{Server $S$} & Client & \multicolumn{4}{c}{Local total $T$} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-7}\cmidrule(lr){8-11}
+Task & Method & Median & IQR & Mean & SD & Median & Median & IQR & Mean & SD \\
+\midrule
+R256/1 & LHJ26 & 6.492 & 0.947 & 6.580 & 0.715 & 2.352 & 8.782 & 1.270 & 8.901 & 0.936 \\
+ & LHJ26-RC & 8.393 & 1.209 & 8.710 & 1.474 & 3.202 & 11.563 & 1.656 & 11.944 & 1.735 \\
+ & SinC & 8.851 & 1.087 & 9.078 & 1.170 & 1.905 & 10.759 & 1.284 & 11.023 & 1.440 \\
+ & SinC-RC & 10.627 & 1.103 & 11.012 & 1.695 & 2.729 & 13.377 & 1.470 & 13.774 & 1.975 \\
+ & GL26 & 9.500 & 1.135 & 9.794 & 1.236 & 2.388 & 11.837 & 1.449 & 12.172 & 1.482 \\
+ & Ours & \textbf{0.514} & 0.072 & 0.548 & 0.102 & 0.529 & \textbf{1.053} & 0.149 & 1.088 & 0.178 \\
+\midrule
+R256/4 & LHJ26 & 6.248 & 1.201 & 6.543 & 0.786 & 2.216 & 8.451 & 1.480 & 8.869 & 1.024 \\
+ & LHJ26-RC & 8.099 & 1.405 & 8.654 & 1.575 & 3.262 & 11.285 & 1.790 & 11.940 & 1.884 \\
+ & SinC & 8.462 & 1.509 & 8.859 & 1.157 & 1.915 & 10.347 & 1.805 & 10.873 & 1.470 \\
+ & SinC-RC & 10.254 & 1.933 & 10.799 & 1.200 & 2.710 & 12.904 & 2.400 & 13.592 & 1.515 \\
+ & GL26 & 9.393 & 1.330 & 9.632 & 0.972 & 2.441 & 11.836 & 1.697 & 12.153 & 1.217 \\
+ & Ours & \textbf{1.439} & 0.223 & 1.485 & 0.178 & 1.059 & \textbf{2.480} & 0.402 & 2.548 & 0.299 \\
+\midrule
+R256/16 & LHJ26 & 6.372 & 0.630 & 6.690 & 1.096 & 2.394 & 8.807 & 1.018 & 9.106 & 1.389 \\
+ & LHJ26-RC & 8.430 & 1.171 & 8.789 & 1.729 & 3.352 & 11.903 & 1.537 & 12.312 & 2.335 \\
+ & SinC & 8.811 & 1.516 & 9.647 & 2.279 & 1.894 & 10.746 & 1.911 & 11.761 & 2.733 \\
+ & SinC-RC & 10.648 & 1.809 & 11.566 & 2.524 & 2.969 & 13.577 & 2.062 & 14.699 & 3.114 \\
+ & GL26 & 9.785 & 0.757 & 10.156 & 1.384 & 3.261 & 13.082 & 1.027 & 13.527 & 1.807 \\
+ & Ours & \textbf{4.315} & 0.651 & 4.517 & 0.754 & 2.240 & \textbf{6.604} & 0.840 & 6.781 & 1.012 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The client median includes both entry and output processing. The interquartile range is the difference between the third and first quartiles. Values displayed as decimals are rounded only at this step.\par}
+\sect{Workload and implementation choices}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrcrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries $N$} & {\color{ink}\bfseries $h$} & {\color{ink}\bfseries $C$} & {\color{ink}\bfseries $(m,k,K)$} & {\color{ink}\bfseries $B_{\rm bat}$} & {\color{ink}\bfseries Per input} & {\color{ink}\bfseries Outputs} \\
+\midrule
+R256/1 & 8192 & 1 & 16 & $(32,4,2)$ & 1 & 64 & 32 \\
+R256/4 & 8192 & 4 & 16 & $(64,2,2)$ & 4 & 128 & 64 \\
+R256/16 & 8192 & 16 & 16 & $(128,1,2)$ & 16 & 256 & 128 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The lower table describes our layout per request. Inputs and outputs are counts of ciphertexts. $B_{\rm bat}$ is our pack capacity. Our methods here use a single pack. The row labels for each task apply to every method before the next horizontal rule.\par}
+
+\clearpage
+\pdfbookmark[1]{Complex order 64, batches 1 to 16}{p7}
+\kicker{S4   /   PAIRED RATIOS AND RESOURCES     1 OF 4}
+\headline{Complex order 64, batches 1 to 16}
+All measures refer to the common-prime series. IQR columns give the spread of the unrounded within-block ratios. The last four columns report accuracy and memory across 20 measured requests. The reference row for each workload is our method.
+
+\par\begingroup\fontsize{8.7}{10.8}\selectfont\setlength{\tabcolsep}{1.65pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrr@{}}
+\toprule[0.9pt]
+ & & \multicolumn{2}{c}{Server ratio} & \multicolumn{2}{c}{Local ratio} & \multicolumn{2}{c}{Absolute error} & \multicolumn{2}{c}{MiB}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Task & Method & Median & IQR & Median & IQR & Maximum & RMS & Keys & RSS \\
+\midrule
+C64/1 & LHJ26 & 8.143 & 1.130 & 7.911 & 1.038 & 1.00e-8 & 1.83e-9 & 49.5 & 182 \\
+ & SinC & 13.926 & 2.626 & 10.606 & 1.218 & 7.40e-10 & 2.27e-10 & 96.0 & 229 \\
+ & GL26-Std & 27.833 & 5.846 & 19.488 & 2.754 & 7.74e-8 & 1.35e-8 & 97.5 & 220 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 9.59e-9 & 1.77e-9 & 60.0 & 98 \\
+\midrule
+C64/2 & LHJ26 & 8.856 & 0.863 & 6.220 & 0.678 & 9.79e-9 & 1.71e-9 & 49.5 & 183 \\
+ & SinC & 14.778 & 1.519 & 7.949 & 0.828 & 7.57e-10 & 2.13e-10 & 96.0 & 229 \\
+ & GL26-Std & 29.627 & 3.504 & 14.711 & 1.630 & 1.11e-7 & 1.45e-8 & 97.5 & 220 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.08e-8 & 1.74e-9 & 60.0 & 102 \\
+\midrule
+C64/4 & LHJ26 & 4.564 & 0.624 & 4.281 & 0.397 & 1.18e-8 & 1.69e-9 & 49.5 & 184 \\
+ & SinC & 7.658 & 1.238 & 5.718 & 0.702 & 7.90e-10 & 2.12e-10 & 96.0 & 230 \\
+ & GL26-Std & 15.199 & 2.806 & 10.449 & 1.257 & 1.04e-7 & 1.43e-8 & 97.5 & 220 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.23e-8 & 1.73e-9 & 60.0 & 117 \\
+\midrule
+C64/8 & LHJ26 & 3.931 & 0.920 & 2.829 & 0.455 & 1.40e-8 & 1.74e-9 & 49.5 & 203 \\
+ & SinC & 6.360 & 1.459 & 3.663 & 0.446 & 8.03e-10 & 2.17e-10 & 96.0 & 250 \\
+ & GL26-Std & 12.731 & 2.935 & 6.627 & 0.812 & 1.12e-7 & 1.43e-8 & 97.5 & 221 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.42e-8 & 1.78e-9 & 60.0 & 124 \\
+\midrule
+C64/12 & LHJ26 & 2.216 & 0.178 & 2.106 & 0.265 & 1.21e-8 & 1.76e-9 & 49.5 & 204 \\
+ & SinC & 3.641 & 0.451 & 2.747 & 0.316 & 8.13e-10 & 2.20e-10 & 96.0 & 250 \\
+ & GL26-Std & 7.352 & 1.005 & 5.184 & 0.769 & 1.15e-7 & 1.43e-8 & 97.5 & 223 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.28e-8 & 1.79e-9 & 60.0 & 153 \\
+\midrule
+C64/16 & LHJ26 & 2.170 & 0.202 & 2.079 & 0.179 & 1.25e-8 & 1.78e-9 & 49.5 & 206 \\
+ & SinC & 3.579 & 0.207 & 2.682 & 0.163 & 8.69e-10 & 2.23e-10 & 96.0 & 252 \\
+ & GL26-Std & 7.331 & 0.735 & 5.174 & 0.663 & 1.14e-7 & 1.42e-8 & 97.5 & 224 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.38e-8 & 1.78e-9 & 60.0 & 155 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}RMS is pooled over all designated entries in the timed requests for that row. The maximum covers all requests. A key MiB is $2^{20}$ bytes of uncompressed evaluation-key payload. RSS is the largest observed process high-water mark through the timed observations and their instrumentation. It is not an allocation profile.\par}
+\sect{Logical payloads for our layout}
+\par\begingroup\fontsize{9}{11.2}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Input MiB} & {\color{ink}\bfseries Output MiB} & {\color{ink}\bfseries EvkMACs} & {\color{ink}\bfseries Field products} & {\color{ink}\bfseries Checked / call} \\
+\midrule
+C64/1 & 6.0 & 2.0 & 78 & 6,291,456 & 4,096 \\
+C64/2 & 12.0 & 2.0 & 46 & 12,582,912 & 8,192 \\
+C64/4 & 12.0 & 4.0 & 94 & 25,165,824 & 16,384 \\
+C64/8 & 24.0 & 4.0 & 62 & 44,040,192 & 32,768 \\
+C64/12 & 24.0 & 8.0 & 126 & 88,080,384 & 49,152 \\
+C64/16 & 24.0 & 8.0 & 126 & 88,080,384 & 65,536 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The upload and download values count residue words for both ciphertext components at their actual levels. They exclude framing and serialization. Field products count the recursive modular product kernel only. For other methods see the electronic parameter table.\par}
+
+\clearpage
+\pdfbookmark[1]{Larger complex workloads}{p8}
+\kicker{S4   /   PAIRED RATIOS AND RESOURCES     2 OF 4}
+\headline{Larger complex workloads}
+All measures refer to the common-prime series. IQR columns give the spread of the unrounded within-block ratios. The last four columns report accuracy and memory across 20 measured requests. The reference row for each workload is our method.
+
+\par\begingroup\fontsize{8.7}{10.8}\selectfont\setlength{\tabcolsep}{1.65pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrr@{}}
+\toprule[0.9pt]
+ & & \multicolumn{2}{c}{Server ratio} & \multicolumn{2}{c}{Local ratio} & \multicolumn{2}{c}{Absolute error} & \multicolumn{2}{c}{MiB}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Task & Method & Median & IQR & Median & IQR & Maximum & RMS & Keys & RSS \\
+\midrule
+C64/32 & LHJ26 & 1.658 & 0.092 & 1.348 & 0.102 & 1.51e-8 & 1.78e-9 & 49.5 & 212 \\
+ & SinC & 2.742 & 0.275 & 1.740 & 0.236 & 8.68e-10 & 2.22e-10 & 96.0 & 258 \\
+ & GL26-Std & 5.497 & 0.439 & 3.269 & 0.267 & 1.26e-7 & 1.41e-8 & 97.5 & 236 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.41e-8 & 1.77e-9 & 60.0 & 178 \\
+\midrule
+C64/48 & LHJ26 & 0.999 & 0.130 & 1.012 & 0.105 & 1.48e-8 & 1.77e-9 & 49.5 & 219 \\
+ & SinC & 1.686 & 0.263 & 1.327 & 0.145 & 9.94e-10 & 2.21e-10 & 96.0 & 266 \\
+ & GL26-Std & 3.350 & 0.366 & 2.458 & 0.142 & 1.33e-7 & 1.41e-8 & 97.5 & 238 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.48e-8 & 1.77e-9 & 60.0 & 231 \\
+\midrule
+C64/64 & LHJ26 & 1.001 & 0.099 & 1.002 & 0.077 & 1.62e-8 & 1.77e-9 & 49.5 & 237 \\
+ & SinC & 1.668 & 0.118 & 1.323 & 0.101 & 8.88e-10 & 2.21e-10 & 96.0 & 284 \\
+ & GL26-Std & 3.390 & 0.284 & 2.501 & 0.216 & 1.21e-7 & 1.41e-8 & 97.5 & 249 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.62e-8 & 1.77e-9 & 60.0 & 249 \\
+\midrule
+C128/4 & LHJ26 & 4.061 & 0.495 & 3.054 & 0.263 & 1.35e-8 & 1.77e-9 & 97.5 & 388 \\
+ & SinC & 6.349 & 0.477 & 4.028 & 0.277 & 5.99e-10 & 1.56e-10 & 192.0 & 482 \\
+ & GL26-Std & 11.127 & 0.976 & 6.861 & 0.842 & 1.63e-7 & 2.00e-8 & 193.5 & 436 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.55e-8 & 1.78e-9 & 27.0 & 134 \\
+\midrule
+C256/8 & LHJ26 & 4.507 & 0.452 & 3.434 & 0.217 & 2.70e-10 & 3.89e-11 & 774.0 & 2938 \\
+ & SinC & 6.153 & 0.490 & 4.232 & 0.367 & 9.72e-12 & 2.43e-12 & 1536.0 & 3701 \\
+ & GL26-Std & 10.007 & 1.218 & 6.902 & 0.856 & 4.08e-9 & 6.21e-10 & 1542.0 & 3313 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 2.48e-10 & 3.87e-11 & 816.0 & 1578 \\
+\midrule
+C256/64 & LHJ26 & 0.993 & 0.086 & 0.994 & 0.074 & 2.99e-10 & 3.86e-11 & 774.0 & 3518 \\
+ & SinC & 1.373 & 0.115 & 1.215 & 0.121 & 1.03e-11 & 2.41e-12 & 1536.0 & 4280 \\
+ & GL26-Std & 2.243 & 0.120 & 2.048 & 0.123 & 5.00e-9 & 6.17e-10 & 1542.0 & 3779 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 2.99e-10 & 3.86e-11 & 816.0 & 3569 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}RMS is pooled over all designated entries in the timed requests for that row. The maximum covers all requests. A key MiB is $2^{20}$ bytes of uncompressed evaluation-key payload. RSS is the largest observed process high-water mark through the timed observations and their instrumentation. It is not an allocation profile.\par}
+\sect{Logical payloads for our layout}
+\par\begingroup\fontsize{9}{11.2}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Input MiB} & {\color{ink}\bfseries Output MiB} & {\color{ink}\bfseries EvkMACs} & {\color{ink}\bfseries Field products} & {\color{ink}\bfseries Checked / call} \\
+\midrule
+C64/32 & 48.0 & 8.0 & 94 & 154,140,672 & 131,072 \\
+C64/48 & 48.0 & 16.0 & 190 & 308,281,344 & 196,608 \\
+C64/64 & 48.0 & 16.0 & 190 & 308,281,344 & 262,144 \\
+C128/4 & 48.0 & 8.0 & 126 & 154,140,672 & 65,536 \\
+C256/8 & 384.0 & 64.0 & 254 & 2,157,969,408 & 524,288 \\
+C256/64 & 768.0 & 256.0 & 766 & 15,105,785,856 & 4,194,304 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The upload and download values count residue words for both ciphertext components at their actual levels. They exclude framing and serialization. Field products count the recursive modular product kernel only. For other methods see the electronic parameter table.\par}
+
+\clearpage
+\pdfbookmark[1]{Real orders 64 and 128}{p9}
+\kicker{S4   /   PAIRED RATIOS AND RESOURCES     3 OF 4}
+\headline{Real orders 64 and 128}
+All measures refer to the common-prime series. IQR columns give the spread of the unrounded within-block ratios. The last four columns report accuracy and memory across 20 measured requests. The reference row for each workload is our method.
+
+\par\begingroup\fontsize{8.7}{10.8}\selectfont\setlength{\tabcolsep}{1.65pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrr@{}}
+\toprule[0.9pt]
+ & & \multicolumn{2}{c}{Server ratio} & \multicolumn{2}{c}{Local ratio} & \multicolumn{2}{c}{Absolute error} & \multicolumn{2}{c}{MiB}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Task & Method & Median & IQR & Median & IQR & Maximum & RMS & Keys & RSS \\
+\midrule
+R64/12 & LHJ26 & 4.747 & 0.544 & 4.314 & 0.444 & 2.80e-8 & 3.55e-9 & 99.0 & 388 \\
+ & LHJ26-RC & 5.832 & 0.584 & 5.626 & 0.450 & 2.28e-8 & 2.53e-9 & 51.0 & 286 \\
+ & SinC & 8.055 & 0.660 & 5.628 & 0.342 & 1.74e-9 & 4.44e-10 & 192.0 & 480 \\
+ & SinC-RC & 8.494 & 0.898 & 6.665 & 0.734 & 2.28e-9 & 4.46e-10 & 96.0 & 333 \\
+ & GL26-Std & 17.508 & 1.929 & 11.533 & 0.962 & 2.62e-7 & 2.81e-8 & 195.0 & 428 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 2.62e-8 & 2.47e-9 & 36.0 & 133 \\
+\midrule
+R128/4 & LHJ26 & 5.844 & 0.442 & 4.867 & 0.424 & 1.25e-8 & 1.76e-9 & 97.5 & 388 \\
+ & LHJ26-RC & 7.327 & 0.973 & 6.321 & 0.628 & 1.12e-8 & 1.20e-9 & 49.5 & 283 \\
+ & SinC & 8.940 & 1.070 & 6.146 & 0.383 & 6.01e-10 & 1.56e-10 & 192.0 & 482 \\
+ & SinC-RC & 10.139 & 1.142 & 7.523 & 0.707 & 8.19e-10 & 1.50e-10 & 96.0 & 330 \\
+ & GL26-Std & 15.759 & 0.906 & 10.782 & 0.755 & 1.37e-7 & 2.00e-8 & 193.5 & 430 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.17e-8 & 1.23e-9 & 60.0 & 155 \\
+\midrule
+R128/8 & LHJ26 & 4.387 & 0.485 & 3.192 & 0.204 & 1.41e-8 & 1.76e-9 & 97.5 & 393 \\
+ & LHJ26-RC & 5.468 & 0.766 & 4.131 & 0.317 & 1.10e-8 & 1.23e-9 & 49.5 & 289 \\
+ & SinC & 6.385 & 0.760 & 3.912 & 0.343 & 6.19e-10 & 1.56e-10 & 192.0 & 489 \\
+ & SinC-RC & 7.034 & 0.881 & 4.613 & 0.488 & 7.75e-10 & 1.54e-10 & 96.0 & 336 \\
+ & GL26-Std & 11.353 & 1.929 & 6.905 & 0.955 & 1.59e-7 & 2.01e-8 & 193.5 & 438 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.21e-8 & 1.26e-9 & 60.0 & 175 \\
+\midrule
+R128/16 & LHJ26 & 2.454 & 0.161 & 2.237 & 0.173 & 1.27e-8 & 1.77e-9 & 97.5 & 406 \\
+ & LHJ26-RC & 3.149 & 0.204 & 2.965 & 0.263 & 1.36e-8 & 1.26e-9 & 49.5 & 301 \\
+ & SinC & 3.855 & 0.372 & 2.957 & 0.274 & 6.09e-10 & 1.56e-10 & 192.0 & 501 \\
+ & SinC-RC & 4.291 & 0.340 & 3.550 & 0.252 & 8.82e-10 & 1.58e-10 & 96.0 & 348 \\
+ & GL26-Std & 6.686 & 0.426 & 5.032 & 0.393 & 1.64e-7 & 2.01e-8 & 193.5 & 454 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.25e-8 & 1.26e-9 & 60.0 & 240 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}RMS is pooled over all designated entries in the timed requests for that row. The maximum covers all requests. A key MiB is $2^{20}$ bytes of uncompressed evaluation-key payload. RSS is the largest observed process high-water mark through the timed observations and their instrumentation. It is not an allocation profile.\par}
+\sect{Logical payloads for our layout}
+\par\begingroup\fontsize{9}{11.2}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Input MiB} & {\color{ink}\bfseries Output MiB} & {\color{ink}\bfseries EvkMACs} & {\color{ink}\bfseries Field products} & {\color{ink}\bfseries Checked / call} \\
+\midrule
+R64/12 & 24.0 & 8.0 & 94 & 50,331,648 & 49,152 \\
+R128/4 & 24.0 & 8.0 & 190 & 88,080,384 & 65,536 \\
+R128/8 & 48.0 & 8.0 & 126 & 154,140,672 & 131,072 \\
+R128/16 & 48.0 & 16.0 & 254 & 308,281,344 & 262,144 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The upload and download values count residue words for both ciphertext components at their actual levels. They exclude framing and serialization. Field products count the recursive modular product kernel only. For other methods see the electronic parameter table.\par}
+
+\clearpage
+\pdfbookmark[1]{Real order 256}{p10}
+\kicker{S4   /   PAIRED RATIOS AND RESOURCES     4 OF 4}
+\headline{Real order 256}
+All measures refer to the common-prime series. IQR columns give the spread of the unrounded within-block ratios. The last four columns report accuracy and memory across 20 measured requests. The reference row for each workload is our method.
+
+\par\begingroup\fontsize{8.7}{10.8}\selectfont\setlength{\tabcolsep}{1.65pt}\renewcommand{\arraystretch}{1.23}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrrr@{}}
+\toprule[0.9pt]
+ & & \multicolumn{2}{c}{Server ratio} & \multicolumn{2}{c}{Local ratio} & \multicolumn{2}{c}{Absolute error} & \multicolumn{2}{c}{MiB}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}
+Task & Method & Median & IQR & Median & IQR & Maximum & RMS & Keys & RSS \\
+\midrule
+R256/1 & LHJ26 & 12.312 & 1.081 & 8.386 & 0.939 & 1.39e-8 & 1.78e-9 & 193.5 & 763 \\
+ & LHJ26-RC & 15.450 & 1.979 & 11.019 & 1.060 & 1.08e-8 & 1.27e-9 & 97.5 & 546 \\
+ & SinC & 16.506 & 1.336 & 10.220 & 0.693 & 4.15e-10 & 1.11e-10 & 384.0 & 954 \\
+ & SinC-RC & 20.116 & 1.898 & 12.801 & 0.851 & 5.98e-10 & 1.13e-10 & 192.0 & 641 \\
+ & GL26 & 17.969 & 1.115 & 11.296 & 0.718 & 2.48e-7 & 1.96e-8 & 768.0 & 1567 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.05e-8 & 1.23e-9 & 30.0 & 137 \\
+\midrule
+R256/4 & LHJ26 & 4.419 & 0.317 & 3.503 & 0.190 & 1.37e-8 & 1.78e-9 & 193.5 & 780 \\
+ & LHJ26-RC & 5.688 & 0.455 & 4.615 & 0.310 & 1.33e-8 & 1.25e-9 & 97.5 & 564 \\
+ & SinC & 5.985 & 0.391 & 4.262 & 0.213 & 4.34e-10 & 1.11e-10 & 384.0 & 972 \\
+ & SinC-RC & 7.297 & 0.582 & 5.329 & 0.314 & 6.17e-10 & 1.11e-10 & 192.0 & 659 \\
+ & GL26 & 6.526 & 0.370 & 4.824 & 0.221 & 2.24e-7 & 2.03e-8 & 768.0 & 1585 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.48e-8 & 1.26e-9 & 51.0 & 260 \\
+\midrule
+R256/16 & LHJ26 & 1.495 & 0.091 & 1.349 & 0.058 & 1.69e-8 & 1.77e-9 & 193.5 & 853 \\
+ & LHJ26-RC & 1.939 & 0.112 & 1.798 & 0.074 & 1.29e-8 & 1.25e-9 & 97.5 & 636 \\
+ & SinC & 2.016 & 0.254 & 1.638 & 0.186 & 4.61e-10 & 1.10e-10 & 384.0 & 1044 \\
+ & SinC-RC & 2.488 & 0.254 & 2.125 & 0.172 & 5.94e-10 & 1.11e-10 & 192.0 & 731 \\
+ & GL26 & 2.205 & 0.155 & 1.963 & 0.102 & 2.36e-7 & 2.00e-8 & 768.0 & 1649 \\
+ & Ours & 1.000 & \textendash & 1.000 & \textendash & 1.83e-8 & 1.25e-9 & 97.5 & 541 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}RMS is pooled over all designated entries in the timed requests for that row. The maximum covers all requests. A key MiB is $2^{20}$ bytes of uncompressed evaluation-key payload. RSS is the largest observed process high-water mark through the timed observations and their instrumentation. It is not an allocation profile.\par}
+\sect{Logical payloads for our layout}
+\par\begingroup\fontsize{9}{11.2}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Input MiB} & {\color{ink}\bfseries Output MiB} & {\color{ink}\bfseries EvkMACs} & {\color{ink}\bfseries Field products} & {\color{ink}\bfseries Checked / call} \\
+\midrule
+R256/1 & 48.0 & 8.0 & 190 & 154,140,672 & 65,536 \\
+R256/4 & 96.0 & 16.0 & 254 & 539,492,352 & 262,144 \\
+R256/16 & 192.0 & 32.0 & 382 & 1,888,223,232 & 1,048,576 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The upload and download values count residue words for both ciphertext components at their actual levels. They exclude framing and serialization. Field products count the recursive modular product kernel only. For other methods see the electronic parameter table.\par}
+
+\clearpage
+\pdfbookmark[1]{Grouping, resident keys and entry formats}{p11}
+\kicker{S5   /   CONTROLS}
+\headline{Grouping, resident keys and entry formats}
+\sect{A fixed classical product at C64/8}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Schedule} & {\color{ink}\bfseries MAC 1} & {\color{ink}\bfseries MAC 2} & {\color{ink}\bfseries PPMM} & {\color{ink}\bfseries Stage 1} & {\color{ink}\bfseries Stage 2} & {\color{ink}\bfseries Server} & {\color{ink}\bfseries IQR} \\
+\midrule
+Early & 46 & 16 & 46.06 & 67.39 & 43.11 & 160.54 & 14.11 \\
+Late & 92 & 16 & 46.31 & 133.45 & 44.09 & 228.43 & 52.79 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+Times in this section are milliseconds. We match both encrypted operands, the evaluation-key digest and the digest of all group products before comparing the scheduling choices. The early schedule merges group contributions before switching. Late processes the groups separately before the common second stage. This is a classical-kernel control and is excluded from the main recursive-kernel panel.
+
+\sect{Key residency, group counts and pack selection}
+\par\begingroup\fontsize{8.9}{11.0}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llcccrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Plan} & {\color{ink}\bfseries $k$} & {\color{ink}\bfseries $K$} & {\color{ink}\bfseries Loads} & {\color{ink}\bfseries Inputs} & {\color{ink}\bfseries Keys (MiB)} & {\color{ink}\bfseries Server} & {\color{ink}\bfseries Local} \\
+\midrule
+C64/4 & U & 4 & 1 & 4 & 16 & 60.0 & 161.92 & 304.68 \\
+ & fixed & 4 & 1 & 4 & 16 & 18.0 & 167.00 & 305.59 \\
+\midrule
+C64/8 & U & 2 & 2 & 8 & 32 & 60.0 & 186.55 & 466.54 \\
+ & pair & 4,4 & 1,1 & 4 + 4 & 32 & 18.0 & 300.44 & 596.74 \\
+ & joint & 2 & 2 & 8 & 32 & 15.0 & 194.05 & 459.36 \\
+\midrule
+R128/4 & U & 4 & 1 & 4 & 32 & 60.0 & 350.06 & 660.34 \\
+ & fixed & 4 & 1 & 4 & 32 & 30.0 & 373.16 & 670.76 \\
+\midrule
+C64/48 & A & 2,2,2 & 1,1,1 & 16 + 16 + 16 & 96 & 27.0 & 969.87 & 1828.30 \\
+ & B & 1,2 & 2,1 & 32 + 16 & 96 & 27.0 & 762.46 & 1594.40 \\
+ & C & 1,1 & 2,2 & 32 + 16 & 128 & 25.5 & 904.12 & 1912.82 \\
+ & U & 1 & 1 & 48 & 64 & 60.0 & 710.43 & 1318.00 \\
+ & X & 1 & 1 & 48 & 64 & 49.5 & 723.24 & 1337.11 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+U uses the main bank. A fixed bank holds just the keys needed for the chosen layout. At C64/8 the pair control uses two packs and joint uses one. Both use layout-specific banks and 32 input ciphertexts per operand. At C64/48, schedule B changes $k$ and $K$ for its second pack, while C leaves half the second pack empty. The table keeps the pack order and counts inputs per operand.
+
+
+{\footnotesize\color{muted}At C64/48, C64/64 and C256/64, U and X produced identical ciphertext input and output digests, operation counts and error statistics in all 60 timed pairs. At C64/4, C64/8 and R128/4, replacing the main bank by the layout-specific bank at the same width gave the same agreement in 60 more pairs. The resident key inventories differed. The artifact includes the corresponding warm-up checks.\par}
+\sect{Conversion of the right input}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Task} & {\color{ink}\bfseries Method} & {\color{ink}\bfseries Rotations} & {\color{ink}\bfseries CMT} & {\color{ink}\bfseries Keys} & {\color{ink}\bfseries Levels} & {\color{ink}\bfseries Outputs} & {\color{ink}\bfseries Conversion} \\
+\midrule
+C64/8 & Ours & 30 & 0 & 7 & 0 & 16 & 77.72 \\
+C64/8 & LHJ26 & 63 & 0 & 31 & 0 & 64 & 163.88 \\
+C64/8 & SinC & 0 & 1 & 0 & 0 & 64 & 354.20 \\
+C64/64 & Ours & 63 & 0 & 31 & 0 & 64 & 164.48 \\
+C64/64 & LHJ26 & 63 & 0 & 31 & 0 & 64 & 168.71 \\
+C64/64 & SinC & 0 & 1 & 0 & 0 & 64 & 363.42 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+In this separate five-block series, the client and server variants each reserve the same union of keys. The Keys column counts the additional keys beyond the ordinary product bank that either variant must reserve under this design. A CMT includes internal automorphisms. They are excluded from the separate rotations column. The output uses the same representation within the pair. The logs check the unchanged left ciphertext, key bank and product ledger and record the changed right ciphertext. We draw no conclusion about reorienting the left input.
+
+\clearpage
+\pdfbookmark[1]{Balanced chains and precision}{p12}
+\kicker{S6   /   FOUR-FACTOR PRODUCTS}
+\headline{Balanced chains and precision}
+Each request covers sixteen complex order-64 products $(AB)(CD)$ with $N=16384$. The first two rows use our layouts $(16,4,1)$ and $(16,2,2)$. The third composes three full-width cyclic products. It is a local adaptation of LHJ26 with matching edge scales. Timings are in seconds.
+
+\par\begingroup\fontsize{8.8}{10.9}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Layout} & {\color{ink}\bfseries Server} & {\color{ink}\bfseries Client} & {\color{ink}\bfseries Local} & {\color{ink}\bfseries Server IQR} & {\color{ink}\bfseries Mean} & {\color{ink}\bfseries SD} & {\color{ink}\bfseries Root max.} \\
+\midrule
+Two packs & 2.953 & 1.363 & 4.316 & 0.426 & 2.908 & 0.356 & $6.45\times 10^{-12}$ \\
+One pack & 1.869 & 1.265 & 3.140 & 0.276 & 1.884 & 0.214 & $7.21\times 10^{-12}$ \\
+LHJ26 chain & 5.228 & 2.512 & 7.738 & 0.944 & 5.321 & 0.546 & $7.90\times 10^{-12}$ \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+\sect{Edges and switching}
+\par\begingroup\fontsize{8.9}{11.0}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Layout} & {\color{ink}\bfseries Masks} & {\color{ink}\bfseries Rotations} & {\color{ink}\bfseries MACs} & {\color{ink}\bfseries Mask time} & {\color{ink}\bfseries Spread} & {\color{ink}\bfseries Edge KS} & {\color{ink}\bfseries Edges} \\
+\midrule
+Two packs & 64 & 128 & 692 & 0.114 & 0.431 & 0.388 & 0.542 \\
+One pack & 64 & 128 & 314 & 0.110 & 0.403 & 0.364 & 0.510 \\
+LHJ26 chain & 128 & 0 & 570 & 0.183 & 0.000 & 0.000 & 0.183 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The Edges column includes mask or scalar calibration, rescaling, replication and switching. Edge KS is part of the replication time. The MACs column counts all product and edge switches. The full-width case uses a constant polynomial on each of 128 input ciphertexts to the parent.\par}
+\sect{Observed error by stage}
+\par\begingroup\fontsize{8.9}{11.0}\selectfont\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.03}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Scope} & {\color{ink}\bfseries Two packs} & {\color{ink}\bfseries One pack} & {\color{ink}\bfseries LHJ26 chain} \\
+\midrule
+Leaves & $2.38\times 10^{-14}$ & $2.35\times 10^{-14}$ & $2.39\times 10^{-14}$ \\
+Children, designated & $6.77\times 10^{-12}$ & $7.79\times 10^{-12}$ & $7.09\times 10^{-12}$ \\
+Children, physical & $8.02\times 10^{-12}$ & $7.79\times 10^{-12}$ & $7.93\times 10^{-12}$ \\
+Plain mask & $3.67\times 10^{-19}$ & $3.27\times 10^{-19}$ & $0$ \\
+Before rescale & $6.77\times 10^{-12}$ & $7.79\times 10^{-12}$ & $7.93\times 10^{-12}$ \\
+After rescale & $6.96\times 10^{-12}$ & $7.76\times 10^{-12}$ & $8.03\times 10^{-12}$ \\
+First replication & $7.23\times 10^{-12}$ & $7.94\times 10^{-12}$ & \textendash \\
+Second replication & $7.74\times 10^{-12}$ & $7.84\times 10^{-12}$ & \textendash \\
+Root, physical & $7.21\times 10^{-12}$ & $7.21\times 10^{-12}$ & $7.90\times 10^{-12}$ \\
+Root, designated & $6.45\times 10^{-12}$ & $7.21\times 10^{-12}$ & $7.90\times 10^{-12}$ \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}The maximum is taken over both branches when applicable and all timed requests. Physical scopes include the additional slot positions. A dash denotes a replication step absent from the full-width schedule. The final designated comparison covers $16\cdot64^2=65{,}536$ entries per call.\par}
+\sect{Conditional finite-precision checks}
+\par\begingroup\fontsize{8.6}{10.7}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Layout} & {\color{ink}\bfseries Keys 4/2} & {\color{ink}\bfseries Child bound} & {\color{ink}\bfseries Edge bound} & {\color{ink}\bfseries Root bound} & {\color{ink}\bfseries Max. $2B/Q$} \\
+\midrule
+Two packs & 22/23 & $3.00\times 10^{-8}$ & $5.79\times 10^{-7}$ & $7.42\times 10^{-5}$ & 0.5000006 \\
+One pack & 18/23 & $3.00\times 10^{-8}$ & $5.79\times 10^{-7}$ & $7.42\times 10^{-5}$ & 0.5000006 \\
+LHJ26 chain & 64/64 & $3.00\times 10^{-8}$ & $3.18\times 10^{-8}$ & $4.11\times 10^{-6}$ & 0.5000000 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}Here $B$ is the stage-specific bound on scaled magnitude, $Q$ the product of remaining primes. The ratio must be below one at every stage. The computation uses the exact rational scales $\Delta^2/q_3$, $q_2q_3/\Delta$ and $\Delta^2/q_1$ and assumes $|x|\leq1/8$, absolute error coefficients at most 48 and the stated rounding rules. The chain gate is $2^{-13}$. These bounds are distinct from the observed errors above.\par}
+
+\clearpage
+\pdfbookmark[1]{Diagonal coefficient packing at N = 8192}{p13}
+\kicker{S7   /   ADDITIONAL BASELINE}
+\headline{Diagonal coefficient packing at N = 8192}
+Park25 is a local diagonal-coefficient implementation. The complex extension checks two real block views against the complex reference. Within each row the five methods share the logical inputs, main and auxiliary primes, and scales. The ranks and the input and output layouts can differ.
+
+Of 16 attempts over 16 workloads, 16 included all five methods with a complete warm-up and a validated timed request. These separate blocks do not enter the 20-block estimates.
+
+\par\begingroup\fontsize{8.3}{10.3}\selectfont\setlength{\tabcolsep}{1.8pt}\renewcommand{\arraystretch}{1.07}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Set} & {\color{ink}\bfseries Task} & {\color{ink}\bfseries Ours} & {\color{ink}\bfseries LHJ26} & {\color{ink}\bfseries SinC} & {\color{ink}\bfseries GL26} & {\color{ink}\bfseries Park25} & {\color{ink}\bfseries RSS} & {\color{ink}\bfseries Limit} \\
+\midrule
+A/20 & C64/1 & \textbf{0.079} & 0.756 & 1.134 & 2.385 & 250.747 & 18.1 & 1450 \\
+A/20 & C64/2 & \textbf{0.088} & 0.686 & 1.230 & 2.414 & 306.364 & 18.3 & 1800 \\
+A/20 & C64/4 & \textbf{0.176} & 0.656 & 1.176 & 2.400 & 431.348 & 18.5 & 2350 \\
+A/20 & C64/8 & \textbf{0.183} & 0.782 & 1.076 & 2.318 & 703.345 & 18.9 & 3120 \\
+B/21 & C128/4 & \textbf{0.537} & 2.268 & 3.481 & 6.404 & 797.213 & 18.9 & 3420 \\
+B/21 & R128/4 & \textbf{0.312} & 1.988 & 3.341 & 5.184 & 433.358 & 18.5 & 2350 \\
+B/21 & R128/8 & \textbf{0.508} & 2.531 & 3.632 & 6.522 & 870.581 & 18.9 & 3380 \\
+B/21 & R128/16 & \textbf{0.897} & 2.097 & 3.581 & 5.442 & 1327.216 & 19.7 & 5800 \\
+B/21 & R256/1 & \textbf{0.498} & 6.411 & 8.756 & 9.934 & 316.658 & 18.3 & 1850 \\
+B/21 & R256/4 & \textbf{1.418} & 6.306 & 9.710 & 9.595 & 690.362 & 18.9 & 3530 \\
+B/21 & R256/16 & \textbf{3.788} & 5.821 & 8.408 & 8.794 & 2359.507 & 21.2 & 10100 \\
+C/22 & C64/12 & \textbf{0.396} & 0.844 & 1.541 & 2.709 & 1110.225 & 19.3 & 4600 \\
+C/22 & C64/16 & \textbf{0.369} & 0.784 & 1.123 & 2.359 & 1358.550 & 19.7 & 5800 \\
+C/22 & C64/32 & \textbf{0.424} & 0.781 & 1.303 & 2.313 & 2433.970 & 21.2 & 10100 \\
+C/22 & C64/48 & \textbf{0.793} & 0.822 & 1.382 & 2.590 & 3867.595 & 22.7 & 14800 \\
+C/22 & C64/64 & 0.782 & \textbf{0.760} & 1.421 & 2.723 & 5462.707 & 24.2 & 19900 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}Set gives the Park series letter and block number. Times are seconds per full server request. Bold identifies the unrounded row minimum. GL26 uses the native path for R256 and GL26-Std elsewhere. RSS is the monitored Park25 peak in GiB. Limit is the cap for the whole Park25 process in seconds. Only complete five-way blocks receive timings. All 16 matched blocks are included.\par}
+
+{\footnotesize\color{muted}In the C64/8 control, Park25 processed 1,024 input ciphertexts per side and returned 8,192. Our corresponding counts were 32 and 16. The coefficient method used 12 GiB of evaluation keys. These figures describe this diagonal implementation with two full transpositions.\par}
+\sect{Scope and exclusions}
+This five-way comparison covers 16 workloads at $N=8192$, with one matched block per workload. It excludes the two $N=32768$ cases and the 12-head workload at $N=16384$. The four main implementations retain 20 paired blocks on all 19 single-product workloads.
+
+The limit covers setup, warm-up, timing and validation. A memory guard operates before and during execution. One block tests feasibility and gives no estimate of repeatability. We extrapolate no timings.
+
+\sect{Artifact map}
+\par\begingroup\fontsize{9}{11.2}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Location} & {\color{ink}\bfseries Contents} \\
+\midrule
+\texttt{data/primary/} & Execution plan, original observations and paired statistics \\
+\texttt{data/accuracy/} & Scale diagnostics and numerical checks \\
+\texttt{tables/} & Tables 1, 5a, 5b, 6 and 7 \\
+\texttt{supplementary/} & Controls, storage and memory measurements \\
+\texttt{scripts/} & Calculation, verification and execution tools \\
+\texttt{build/replay/math/} & Generated slot, allocation and chain checks \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+\clearpage
+\pdfbookmark[1]{Paired server times across batch sizes}{p14}
+\kicker{S8   /   PAIRED RATIOS}
+\headline{Paired server times across batch sizes}
+Each symbol marks the median of the 20 paired server-time ratios for one comparison. The short horizontal lines span the first and third quartiles. Values to the right of $1\times$ favor our method. The scale is logarithmic. The last three columns give the medians.
+
+\par\noindent\begin{tikzpicture}[x=1cm,y=1cm,font=\footnotesize\sffamily,inner sep=0.4pt]
+\fill[paper] (0,6.9100) rectangle (16.86,7.6300);
+\draw[pale,line width=.52pt] (0.0000,6.9030) -- (16.8600,6.9030);
+\draw[pale,line width=.52pt] (0.0000,6.1760) -- (16.8600,6.1760);
+\fill[paper] (0,4.7290) rectangle (16.86,5.4490);
+\draw[pale,line width=.52pt] (0.0000,4.7220) -- (16.8600,4.7220);
+\draw[pale,line width=.52pt] (0.0000,3.9950) -- (16.8600,3.9950);
+\draw[pale,line width=.52pt] (0.0000,1.8140) -- (16.8600,1.8140);
+\fill[paper] (0,-0.3600) rectangle (16.86,0.3600);
+\draw[pale!75,line width=.37pt] (2.2800,-0.3700) -- (2.2800,13.4660);
+\node[text=ink] at (2.2800,13.7160) {$0.5\times$};
+\draw[ink,line width=.89pt] (3.8600,-0.3700) -- (3.8600,13.4660);
+\node[text=ink] at (3.8600,13.7160) {$1\times$};
+\draw[pale!75,line width=.37pt] (5.4400,-0.3700) -- (5.4400,13.4660);
+\node[text=ink] at (5.4400,13.7160) {$2\times$};
+\draw[pale!75,line width=.37pt] (7.0200,-0.3700) -- (7.0200,13.4660);
+\node[text=ink] at (7.0200,13.7160) {$4\times$};
+\draw[pale!75,line width=.37pt] (8.6000,-0.3700) -- (8.6000,13.4660);
+\node[text=ink] at (8.6000,13.7160) {$8\times$};
+\draw[pale!75,line width=.37pt] (10.1800,-0.3700) -- (10.1800,13.4660);
+\node[text=ink] at (10.1800,13.7160) {$16\times$};
+\draw[pale!75,line width=.37pt] (11.7600,-0.3700) -- (11.7600,13.4660);
+\node[text=ink] at (11.7600,13.7160) {$32\times$};
+\draw[ink,line width=.65pt] (0.0000,13.4660) -- (16.8600,13.4660);
+\draw[ink,line width=.65pt] (0.0000,-0.3700) -- (16.8600,-0.3700);
+\node[anchor=west,text=ink] at (0.0600,13.7160) {\textbf{Task}};
+\fill[ink] (12.2500,13.7160) circle[radius=1.65pt];
+\node[anchor=west,text=ink] at (12.4500,13.7160) {\textbf{LHJ26}};
+\fill[clay] (13.7900,13.7160) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=west,text=clay] at (13.9900,13.7160) {\textbf{SinC}};
+\fill[sea] (15.3300,13.7160) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=west,text=sea] at (15.5300,13.7160) {\textbf{GL26}};
+\node[anchor=west,text=body] at (0.0600,13.0860) {C64/1};
+\draw[ink,line width=.95pt] (8.4915,13.2540) -- (8.8064,13.2540);
+\draw[ink,line width=.54pt] (8.4915,13.2110) -- (8.4915,13.2970);
+\draw[ink,line width=.54pt] (8.8064,13.2110) -- (8.8064,13.2970);
+\fill[ink] (8.6403,13.2540) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,13.0860) {8.143};
+\draw[clay,line width=.95pt] (9.5811,13.0860) -- (10.0221,13.0860);
+\draw[clay,line width=.54pt] (9.5811,13.0430) -- (9.5811,13.1290);
+\draw[clay,line width=.54pt] (10.0221,13.0430) -- (10.0221,13.1290);
+\fill[clay] (9.8635,13.0860) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,13.0860) {13.926};
+\draw[sea,line width=.95pt] (11.1792,12.9180) -- (11.6616,12.9180);
+\draw[sea,line width=.54pt] (11.1792,12.8750) -- (11.1792,12.9610);
+\draw[sea,line width=.54pt] (11.6616,12.8750) -- (11.6616,12.9610);
+\fill[sea] (11.4420,12.9180) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,13.0860) {27.833};
+\node[anchor=west,text=body] at (0.0600,12.3590) {C64/2};
+\draw[ink,line width=.95pt] (8.7524,12.5270) -- (8.9716,12.5270);
+\draw[ink,line width=.54pt] (8.7524,12.4840) -- (8.7524,12.5700);
+\draw[ink,line width=.54pt] (8.9716,12.4840) -- (8.9716,12.5700);
+\fill[ink] (8.8318,12.5270) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,12.3590) {8.856};
+\draw[clay,line width=.95pt] (9.9056,12.3590) -- (10.1376,12.3590);
+\draw[clay,line width=.54pt] (9.9056,12.3160) -- (9.9056,12.4020);
+\draw[clay,line width=.54pt] (10.1376,12.3160) -- (10.1376,12.4020);
+\fill[clay] (9.9990,12.3590) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,12.3590) {14.778};
+\draw[sea,line width=.95pt] (11.4213,12.1910) -- (11.6940,12.1910);
+\draw[sea,line width=.54pt] (11.4213,12.1480) -- (11.4213,12.2340);
+\draw[sea,line width=.54pt] (11.6940,12.1480) -- (11.6940,12.2340);
+\fill[sea] (11.5844,12.1910) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,12.3590) {29.627};
+\node[anchor=west,text=body] at (0.0600,11.6320) {C64/4};
+\draw[ink,line width=.95pt] (7.1053,11.8000) -- (7.4244,11.8000);
+\draw[ink,line width=.54pt] (7.1053,11.7570) -- (7.1053,11.8430);
+\draw[ink,line width=.54pt] (7.4244,11.7570) -- (7.4244,11.8430);
+\fill[ink] (7.3206,11.8000) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,11.6320) {4.564};
+\draw[clay,line width=.95pt] (8.3219,11.6320) -- (8.6893,11.6320);
+\draw[clay,line width=.54pt] (8.3219,11.5890) -- (8.3219,11.6750);
+\draw[clay,line width=.54pt] (8.6893,11.5890) -- (8.6893,11.6750);
+\fill[clay] (8.5006,11.6320) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,11.6320) {7.658};
+\draw[sea,line width=.95pt] (9.8990,11.4640) -- (10.3116,11.4640);
+\draw[sea,line width=.54pt] (9.8990,11.4210) -- (9.8990,11.5070);
+\draw[sea,line width=.54pt] (10.3116,11.4210) -- (10.3116,11.5070);
+\fill[sea] (10.0629,11.4640) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,11.6320) {15.199};
+\node[anchor=west,text=body] at (0.0600,10.9050) {C64/8};
+\draw[ink,line width=.95pt] (6.5027,11.0730) -- (7.0807,11.0730);
+\draw[ink,line width=.54pt] (6.5027,11.0300) -- (6.5027,11.1160);
+\draw[ink,line width=.54pt] (7.0807,11.0300) -- (7.0807,11.1160);
+\fill[ink] (6.9802,11.0730) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,10.9050) {3.931};
+\draw[clay,line width=.95pt] (7.7199,10.9050) -- (8.2617,10.9050);
+\draw[clay,line width=.54pt] (7.7199,10.8620) -- (7.7199,10.9480);
+\draw[clay,line width=.54pt] (8.2617,10.8620) -- (8.2617,10.9480);
+\fill[clay] (8.0771,10.9050) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,10.9050) {6.360};
+\draw[sea,line width=.95pt] (9.2637,10.7370) -- (9.8160,10.7370);
+\draw[sea,line width=.54pt] (9.2637,10.6940) -- (9.2637,10.7800);
+\draw[sea,line width=.54pt] (9.8160,10.6940) -- (9.8160,10.7800);
+\fill[sea] (9.6590,10.7370) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,10.9050) {12.731};
+\node[anchor=west,text=body] at (0.0600,10.1780) {C64/12};
+\draw[ink,line width=.95pt] (5.5920,10.3460) -- (5.7746,10.3460);
+\draw[ink,line width=.54pt] (5.5920,10.3030) -- (5.5920,10.3890);
+\draw[ink,line width=.54pt] (5.7746,10.3030) -- (5.7746,10.3890);
+\fill[ink] (5.6739,10.3460) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,10.1780) {2.216};
+\draw[clay,line width=.95pt] (6.6852,10.1780) -- (6.9647,10.1780);
+\draw[clay,line width=.54pt] (6.6852,10.1350) -- (6.6852,10.2210);
+\draw[clay,line width=.54pt] (6.9647,10.1350) -- (6.9647,10.2210);
+\fill[clay] (6.8054,10.1780) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,10.1780) {3.641};
+\draw[sea,line width=.95pt] (8.2238,10.0100) -- (8.5388,10.0100);
+\draw[sea,line width=.54pt] (8.2238,9.9670) -- (8.2238,10.0530);
+\draw[sea,line width=.54pt] (8.5388,9.9670) -- (8.5388,10.0530);
+\fill[sea] (8.4076,10.0100) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,10.1780) {7.352};
+\node[anchor=west,text=body] at (0.0600,9.4510) {C64/16};
+\draw[ink,line width=.95pt] (5.5253,9.6190) -- (5.7366,9.6190);
+\draw[ink,line width=.54pt] (5.5253,9.5760) -- (5.5253,9.6620);
+\draw[ink,line width=.54pt] (5.7366,9.5760) -- (5.7366,9.6620);
+\fill[ink] (5.6256,9.6190) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,9.4510) {2.170};
+\draw[clay,line width=.95pt] (6.6946,9.4510) -- (6.8268,9.4510);
+\draw[clay,line width=.54pt] (6.6946,9.4080) -- (6.6946,9.4940);
+\draw[clay,line width=.54pt] (6.8268,9.4080) -- (6.8268,9.4940);
+\fill[clay] (6.7668,9.4510) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,9.4510) {3.579};
+\draw[sea,line width=.95pt] (8.2824,9.2830) -- (8.5113,9.2830);
+\draw[sea,line width=.54pt] (8.2824,9.2400) -- (8.2824,9.3260);
+\draw[sea,line width=.54pt] (8.5113,9.2400) -- (8.5113,9.3260);
+\fill[sea] (8.4009,9.2830) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,9.4510) {7.331};
+\node[anchor=west,text=body] at (0.0600,8.7240) {C64/32};
+\draw[ink,line width=.95pt] (4.9230,8.8920) -- (5.0513,8.8920);
+\draw[ink,line width=.54pt] (4.9230,8.8490) -- (4.9230,8.9350);
+\draw[ink,line width=.54pt] (5.0513,8.8490) -- (5.0513,8.9350);
+\fill[ink] (5.0131,8.8920) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,8.7240) {1.658};
+\draw[clay,line width=.95pt] (6.0399,8.7240) -- (6.2687,8.7240);
+\draw[clay,line width=.54pt] (6.0399,8.6810) -- (6.0399,8.7670);
+\draw[clay,line width=.54pt] (6.2687,8.6810) -- (6.2687,8.7670);
+\fill[clay] (6.1590,8.7240) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,8.7240) {2.742};
+\draw[sea,line width=.95pt] (7.6422,8.5560) -- (7.8251,8.5560);
+\draw[sea,line width=.54pt] (7.6422,8.5130) -- (7.6422,8.5990);
+\draw[sea,line width=.54pt] (7.8251,8.5130) -- (7.8251,8.5990);
+\fill[sea] (7.7448,8.5560) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,8.7240) {5.497};
+\node[anchor=west,text=body] at (0.0600,7.9970) {C64/48};
+\draw[ink,line width=.95pt] (3.7379,8.1650) -- (4.0301,8.1650);
+\draw[ink,line width=.54pt] (3.7379,8.1220) -- (3.7379,8.2080);
+\draw[ink,line width=.54pt] (4.0301,8.1220) -- (4.0301,8.2080);
+\fill[ink] (3.8585,8.1650) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,7.9970) {0.999};
+\draw[clay,line width=.95pt] (4.8926,7.9970) -- (5.2445,7.9970);
+\draw[clay,line width=.54pt] (4.8926,7.9540) -- (4.8926,8.0400);
+\draw[clay,line width=.54pt] (5.2445,7.9540) -- (5.2445,8.0400);
+\fill[clay] (5.0510,7.9970) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,7.9970) {1.686};
+\draw[sea,line width=.95pt] (6.4781,7.8290) -- (6.7281,7.8290);
+\draw[sea,line width=.54pt] (6.4781,7.7860) -- (6.4781,7.8720);
+\draw[sea,line width=.54pt] (6.7281,7.7860) -- (6.7281,7.8720);
+\fill[sea] (6.6155,7.8290) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,7.9970) {3.350};
+\node[anchor=west,text=body] at (0.0600,7.2700) {C64/64};
+\draw[ink,line width=.95pt] (3.7538,7.4380) -- (3.9777,7.4380);
+\draw[ink,line width=.54pt] (3.7538,7.3950) -- (3.7538,7.4810);
+\draw[ink,line width=.54pt] (3.9777,7.3950) -- (3.9777,7.4810);
+\fill[ink] (3.8633,7.4380) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,7.2700) {1.001};
+\draw[clay,line width=.95pt] (4.9300,7.2700) -- (5.0922,7.2700);
+\draw[clay,line width=.54pt] (4.9300,7.2270) -- (4.9300,7.3130);
+\draw[clay,line width=.54pt] (5.0922,7.2270) -- (5.0922,7.3130);
+\fill[clay] (5.0257,7.2700) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,7.2700) {1.668};
+\draw[sea,line width=.95pt] (6.4985,7.1020) -- (6.6935,7.1020);
+\draw[sea,line width=.54pt] (6.4985,7.0590) -- (6.4985,7.1450);
+\draw[sea,line width=.54pt] (6.6935,7.0590) -- (6.6935,7.1450);
+\fill[sea] (6.6430,7.1020) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,7.2700) {3.390};
+\node[anchor=west,text=body] at (0.0600,6.5430) {C128/4};
+\draw[ink,line width=.95pt] (6.9621,6.7110) -- (7.2343,6.7110);
+\draw[ink,line width=.54pt] (6.9621,6.6680) -- (6.9621,6.7540);
+\draw[ink,line width=.54pt] (7.2343,6.6680) -- (7.2343,6.7540);
+\fill[ink] (7.0545,6.7110) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,6.5430) {4.061};
+\draw[clay,line width=.95pt] (8.0099,6.5430) -- (8.1796,6.5430);
+\draw[clay,line width=.54pt] (8.0099,6.5000) -- (8.0099,6.5860);
+\draw[clay,line width=.54pt] (8.1796,6.5000) -- (8.1796,6.5860);
+\fill[clay] (8.0733,6.5430) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,6.5430) {6.349};
+\draw[sea,line width=.95pt] (9.2530,6.3750) -- (9.4528,6.3750);
+\draw[sea,line width=.54pt] (9.2530,6.3320) -- (9.2530,6.4180);
+\draw[sea,line width=.54pt] (9.4528,6.3320) -- (9.4528,6.4180);
+\fill[sea] (9.3520,6.3750) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,6.5430) {11.127};
+\node[anchor=west,text=body] at (0.0600,5.8160) {C256/8};
+\draw[ink,line width=.95pt] (7.1934,5.9840) -- (7.4205,5.9840);
+\draw[ink,line width=.54pt] (7.1934,5.9410) -- (7.1934,6.0270);
+\draw[ink,line width=.54pt] (7.4205,5.9410) -- (7.4205,6.0270);
+\fill[ink] (7.2921,5.9840) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,5.8160) {4.507};
+\draw[clay,line width=.95pt] (7.8907,5.8160) -- (8.0736,5.8160);
+\draw[clay,line width=.54pt] (7.8907,5.7730) -- (7.8907,5.8590);
+\draw[clay,line width=.54pt] (8.0736,5.7730) -- (8.0736,5.8590);
+\fill[clay] (8.0016,5.8160) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,5.8160) {6.153};
+\draw[sea,line width=.95pt] (8.9173,5.6480) -- (9.2008,5.6480);
+\draw[sea,line width=.54pt] (8.9173,5.6050) -- (8.9173,5.6910);
+\draw[sea,line width=.54pt] (9.2008,5.6050) -- (9.2008,5.6910);
+\fill[sea] (9.1101,5.6480) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,5.8160) {10.007};
+\node[anchor=west,text=body] at (0.0600,5.0890) {C256/64};
+\draw[ink,line width=.95pt] (3.7838,5.2570) -- (3.9782,5.2570);
+\draw[ink,line width=.54pt] (3.7838,5.2140) -- (3.7838,5.3000);
+\draw[ink,line width=.54pt] (3.9782,5.2140) -- (3.9782,5.3000);
+\fill[ink] (3.8434,5.2570) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,5.0890) {0.993};
+\draw[clay,line width=.95pt] (4.5067,5.0890) -- (4.6957,5.0890);
+\draw[clay,line width=.54pt] (4.5067,5.0460) -- (4.5067,5.1320);
+\draw[clay,line width=.54pt] (4.6957,5.0460) -- (4.6957,5.1320);
+\fill[clay] (4.5826,5.0890) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,5.0890) {1.373};
+\draw[sea,line width=.95pt] (5.6354,4.9210) -- (5.7580,4.9210);
+\draw[sea,line width=.54pt] (5.6354,4.8780) -- (5.6354,4.9640);
+\draw[sea,line width=.54pt] (5.7580,4.8780) -- (5.7580,4.9640);
+\fill[sea] (5.7010,4.9210) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,5.0890) {2.243};
+\node[anchor=west,text=body] at (0.0600,4.3620) {R64/12};
+\draw[ink,line width=.95pt] (7.2571,4.5300) -- (7.5206,4.5300);
+\draw[ink,line width=.54pt] (7.2571,4.4870) -- (7.2571,4.5730);
+\draw[ink,line width=.54pt] (7.5206,4.4870) -- (7.5206,4.5730);
+\fill[ink] (7.4102,4.5300) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,4.3620) {4.747};
+\draw[clay,line width=.95pt] (8.4990,4.3620) -- (8.6874,4.3620);
+\draw[clay,line width=.54pt] (8.4990,4.3190) -- (8.4990,4.4050);
+\draw[clay,line width=.54pt] (8.6874,4.3190) -- (8.6874,4.4050);
+\fill[clay] (8.6156,4.3620) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,4.3620) {8.055};
+\draw[sea,line width=.95pt] (10.2507,4.1940) -- (10.5027,4.1940);
+\draw[sea,line width=.54pt] (10.2507,4.1510) -- (10.2507,4.2370);
+\draw[sea,line width=.54pt] (10.5027,4.1510) -- (10.5027,4.2370);
+\fill[sea] (10.3853,4.1940) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,4.3620) {17.508};
+\node[anchor=west,text=body] at (0.0600,3.6350) {R128/4};
+\draw[ink,line width=.95pt] (7.8135,3.8030) -- (7.9848,3.8030);
+\draw[ink,line width=.54pt] (7.8135,3.7600) -- (7.8135,3.8460);
+\draw[ink,line width=.54pt] (7.9848,3.7600) -- (7.9848,3.8460);
+\fill[ink] (7.8841,3.8030) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,3.6350) {5.844};
+\draw[clay,line width=.95pt] (8.6669,3.6350) -- (8.9452,3.6350);
+\draw[clay,line width=.54pt] (8.6669,3.5920) -- (8.6669,3.6780);
+\draw[clay,line width=.54pt] (8.9452,3.5920) -- (8.9452,3.6780);
+\fill[clay] (8.8532,3.6350) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,3.6350) {8.940};
+\draw[sea,line width=.95pt] (10.0838,3.4670) -- (10.2146,3.4670);
+\draw[sea,line width=.54pt] (10.0838,3.4240) -- (10.0838,3.5100);
+\draw[sea,line width=.54pt] (10.2146,3.4240) -- (10.2146,3.5100);
+\fill[sea] (10.1453,3.4670) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,3.6350) {15.759};
+\node[anchor=west,text=body] at (0.0600,2.9080) {R128/8};
+\draw[ink,line width=.95pt] (7.0474,3.0760) -- (7.3055,3.0760);
+\draw[ink,line width=.54pt] (7.0474,3.0330) -- (7.0474,3.1190);
+\draw[ink,line width=.54pt] (7.3055,3.0330) -- (7.3055,3.1190);
+\fill[ink] (7.2305,3.0760) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,2.9080) {4.387};
+\draw[clay,line width=.95pt] (7.8827,2.9080) -- (8.1617,2.9080);
+\draw[clay,line width=.54pt] (7.8827,2.8650) -- (7.8827,2.9510);
+\draw[clay,line width=.54pt] (8.1617,2.8650) -- (8.1617,2.9510);
+\fill[clay] (8.0859,2.9080) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,2.9080) {6.385};
+\draw[sea,line width=.95pt] (9.1619,2.7400) -- (9.5555,2.7400);
+\draw[sea,line width=.54pt] (9.1619,2.6970) -- (9.1619,2.7830);
+\draw[sea,line width=.54pt] (9.5555,2.6970) -- (9.5555,2.7830);
+\fill[sea] (9.3978,2.7400) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,2.9080) {11.353};
+\node[anchor=west,text=body] at (0.0600,2.1810) {R128/16};
+\draw[ink,line width=.95pt] (5.8302,2.3490) -- (5.9799,2.3490);
+\draw[ink,line width=.54pt] (5.8302,2.3060) -- (5.8302,2.3920);
+\draw[ink,line width=.54pt] (5.9799,2.3060) -- (5.9799,2.3920);
+\fill[ink] (5.9066,2.3490) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,2.1810) {2.454};
+\draw[clay,line width=.95pt] (6.8252,2.1810) -- (7.0452,2.1810);
+\draw[clay,line width=.54pt] (6.8252,2.1380) -- (6.8252,2.2240);
+\draw[clay,line width=.54pt] (7.0452,2.1380) -- (7.0452,2.2240);
+\fill[clay] (6.9356,2.1810) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,2.1810) {3.855};
+\draw[sea,line width=.95pt] (8.1561,2.0130) -- (8.2990,2.0130);
+\draw[sea,line width=.54pt] (8.1561,1.9700) -- (8.1561,2.0560);
+\draw[sea,line width=.54pt] (8.2990,1.9700) -- (8.2990,2.0560);
+\fill[sea] (8.1910,2.0130) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,2.1810) {6.686};
+\node[anchor=west,text=body] at (0.0600,1.4540) {R256/1};
+\draw[ink,line width=.95pt] (9.4587,1.6220) -- (9.6608,1.6220);
+\draw[ink,line width=.54pt] (9.4587,1.5790) -- (9.4587,1.6650);
+\draw[ink,line width=.54pt] (9.6608,1.5790) -- (9.6608,1.6650);
+\fill[ink] (9.5827,1.6220) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,1.4540) {12.312};
+\draw[clay,line width=.95pt] (10.2152,1.4540) -- (10.3954,1.4540);
+\draw[clay,line width=.54pt] (10.2152,1.4110) -- (10.2152,1.4970);
+\draw[clay,line width=.54pt] (10.3954,1.4110) -- (10.3954,1.4970);
+\fill[clay] (10.2510,1.4540) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,1.4540) {16.506};
+\draw[sea,line width=.95pt] (10.3818,1.2860) -- (10.5227,1.2860);
+\draw[sea,line width=.54pt] (10.3818,1.2430) -- (10.3818,1.3290);
+\draw[sea,line width=.54pt] (10.5227,1.2430) -- (10.5227,1.3290);
+\fill[sea] (10.4446,1.2860) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,1.4540) {17.969};
+\node[anchor=west,text=body] at (0.0600,0.7270) {R256/4};
+\draw[ink,line width=.95pt] (7.1656,0.8950) -- (7.3292,0.8950);
+\draw[ink,line width=.54pt] (7.1656,0.8520) -- (7.1656,0.9380);
+\draw[ink,line width=.54pt] (7.3292,0.8520) -- (7.3292,0.9380);
+\fill[ink] (7.2469,0.8950) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,0.7270) {4.419};
+\draw[clay,line width=.95pt] (7.8697,0.7270) -- (8.0182,0.7270);
+\draw[clay,line width=.54pt] (7.8697,0.6840) -- (7.8697,0.7700);
+\draw[clay,line width=.54pt] (8.0182,0.6840) -- (8.0182,0.7700);
+\fill[clay] (7.9387,0.7270) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,0.7270) {5.985};
+\draw[sea,line width=.95pt] (8.0849,0.5590) -- (8.2133,0.5590);
+\draw[sea,line width=.54pt] (8.0849,0.5160) -- (8.0849,0.6020);
+\draw[sea,line width=.54pt] (8.2133,0.5160) -- (8.2133,0.6020);
+\fill[sea] (8.1358,0.5590) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,0.7270) {6.526};
+\node[anchor=west,text=body] at (0.0600,0.0000) {R256/16};
+\draw[ink,line width=.95pt] (4.6844,0.1680) -- (4.8238,0.1680);
+\draw[ink,line width=.54pt] (4.6844,0.1250) -- (4.6844,0.2110);
+\draw[ink,line width=.54pt] (4.8238,0.1250) -- (4.8238,0.2110);
+\fill[ink] (4.7760,0.1680) circle[radius=1.65pt];
+\node[anchor=east,text=ink] at (13.4300,0.0000) {1.495};
+\draw[clay,line width=.95pt] (5.3593,0.0000) -- (5.6406,0.0000);
+\draw[clay,line width=.54pt] (5.3593,-0.0430) -- (5.3593,0.0430);
+\draw[clay,line width=.54pt] (5.6406,-0.0430) -- (5.6406,0.0430);
+\fill[clay] (5.4580,0.0000) ++(0,0.077) -- ++(.077,-.077) -- ++(-.077,-.077) -- ++(-.077,.077) -- cycle;
+\node[anchor=east,text=clay] at (14.9700,0.0000) {2.016};
+\draw[sea,line width=.95pt] (5.5726,-0.1680) -- (5.7336,-0.1680);
+\draw[sea,line width=.54pt] (5.5726,-0.2110) -- (5.5726,-0.1250);
+\draw[sea,line width=.54pt] (5.7336,-0.2110) -- (5.7336,-0.1250);
+\fill[sea] (5.6621,-0.1680) ++(-.056,-.056) rectangle ++(.112,.112);
+\node[anchor=east,text=sea] at (16.5100,0.0000) {2.205};
+\end{tikzpicture}\par
+
+{\footnotesize\color{muted}C and R identify complex and real inputs, followed by matrix order and pair count. Shading marks $h=N/(2d)$. GL26 uses its native variant on R256 and GL26-Std elsewhere. The real dual-channel variants appear separately. The whiskers describe within-sample spread and have no confidence-level interpretation.\par}
+\sect{Sensitivity to the number of blocks}
+\par\begingroup\fontsize{9.1}{11.3}\selectfont\setlength{\tabcolsep}{2.3pt}\renewcommand{\arraystretch}{1.13}
+\arrayrulecolor{pale}\noindent\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule[0.9pt]
+{\color{ink}\bfseries Metric} & {\color{ink}\bfseries Pairs of methods} & {\color{ink}\bfseries Median shift} & {\color{ink}\bfseries Largest shift} & {\color{ink}\bfseries Crossings} \\
+\midrule
+Server & 57 & 1.49\% & 28.77\% & 2 \\
+Local total & 57 & 1.33\% & 17.73\% & 2 \\
+\bottomrule[0.9pt]
+\end{tabular*}\par\endgroup
+
+{\footnotesize\color{muted}Each shift is the absolute percentage change of a median paired ratio from the prespecified first five blocks to all 20. A crossing changes the side of one on which the median falls. The two samples overlap. The primary estimate always uses all 20 blocks.\par}
+
+{\footnotesize\color{muted}As a separate descriptive check we split all 20 blocks into four successive groups of five. Only the LHJ26 comparisons on C64/48, C64/64 and C256/64 had group medians on both sides of one. All three used the same full-width arithmetic as the proposed implementation.\par}
+\end{document}
